@@ -175,7 +175,7 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px s
 nav button{border:0;background:none;border-radius:0;font-size:12px;font-weight:600;color:var(--mut);padding:8px 2px;min-height:58px;display:grid;justify-items:center;gap:2px}
 nav button[aria-current=page]{color:var(--blue)}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-dialog{border:0;border-radius:18px;padding:20px;width:min(520px,calc(100vw - 24px));background:var(--bg);color:var(--ink)}
+dialog{border:0;border-radius:20px;padding:0;width:min(520px,calc(100vw - 24px));max-height:min(760px,92vh);overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 </style>
 <nav>
@@ -187,9 +187,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 <dialog id="dlg">
   <form method="dialog" id="dform">
-    <h3 id="dl" style="font-size:18px"></h3>
-    <p id="dmeta" class="sm mut" style="margin:6px 0 0"></p>
-    <label for="dcat">Catégorie</label><select id="dcat"></select>
+    <div class="dgrab" aria-hidden="true"></div>
+    <div class="dhead"><div style="flex:1"><h3 id="dl" tabindex="-1" autofocus style="font-size:17px;outline:none"></h3>
+    <p id="dmeta" class="sm mut" style="margin:4px 0 0"></p></div><b id="damt" class="damt"></b></div>
+    <input type="hidden" id="dcat">
+    <div id="dsel" class="dsel" aria-live="polite"></div>
+    <div id="dsug" class="chips" aria-label="Suggestions"></div>
+    <input id="dq" type="search" placeholder="Chercher une catégorie…" aria-label="Chercher une catégorie" autocomplete="off" enterkeyhint="done">
+    <div id="dgrid"></div>
     <div id="dnewbox" class="hide"><label for="dnew">Nouvelle catégorie (ou « Catégorie › Sous-catégorie »)</label><input id="dnew" placeholder="Ex. Jardin, ou Loisirs › Pêche"></div>
     <label for="dnote">Note</label><input id="dnote" placeholder="Facultatif">
     <div id="drule" class="card hide" style="margin-top:12px">
@@ -197,7 +202,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <input id="dkey">
       <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="dall" type="checkbox" checked style="width:22px;min-height:22px"> Appliquer aussi aux opérations déjà importées</label>
     </div>
-    <div class="row" style="margin-top:16px"><button type="button" id="dcancel">Annuler</button><button value="ok" class="pri" id="dok">Enregistrer</button></div>
+    <div class="row dfoot"><button type="button" id="dcancel">Annuler</button><button value="ok" class="pri" id="dok">Enregistrer</button></div>
   </form>
 </dialog>
 
@@ -891,15 +896,67 @@ function suggestKey(l){
 function openOp(id){
   CUR=S.tx.find(t=>t.id===id);if(!CUR)return;
   $('#dl').textContent=CUR.l;
-  $('#dmeta').textContent=`${dlabel(CUR.d)} · ${accName(CUR.acc)} · ${E(CUR.a)}`;
-  fillSel($('#dcat'),[...catOpts(),['__new','+ Nouvelle catégorie ou sous-catégorie…']],ckey(CUR));
-  $('#dnewbox').classList.add('hide');$('#dnew').value='';
+  $('#dmeta').textContent=`${dlabel(CUR.d)} · ${accName(CUR.acc)}`;
+  $('#damt').textContent=E(CUR.a);$('#damt').classList.toggle('pos',CUR.a>0);
+  $('#dnewbox').classList.add('hide');$('#dnew').value='';$('#dq').value='';
+  DOPEN=null;pick(ckey(CUR));
   $('#dnote').value=CUR.n||'';
   $('#dkey').value=suggestKey(CUR.l);
   $('#drule').classList.add('hide');
   $('#dlg').returnValue='';
-  $('#dlg').showModal();
+  $('#dlg').showModal();$('#dlg').scrollTop=0;
 }
+/* ---------- choix de la catégorie : suggestions, tuiles, sous-catégories, recherche ---------- */
+let DOPEN=null;
+const keyLabel=v=>{const r=splitCS(v);return r.s?r.c+' › '+r.s:r.c};
+function pick(v){
+  $('#dcat').value=v;
+  const isNew=v==='__new';
+  $('#dnewbox').classList.toggle('hide',!isNew);
+  $('#drule').classList.toggle('hide',!CUR||v===ckey(CUR));
+  $('#dsel').innerHTML=isNew?'<span class="mut">Nouvelle catégorie :</span> <b>à saisir ci-dessous</b>':`${emo(catOf(splitCS(v).c),'xs')}<span class="mut">Catégorie :</span> <b>${esc(keyLabel(v))}</b>`;
+  dRender();
+}
+function dSuggest(){
+  const pos=CUR.a>0,cur=ckey(CUR),auto=autoCat(CUR),n={};
+  for(const t of S.tx)if((t.a>0)===pos){const k=ckey(t);n[k]=(n[k]||0)+1}
+  const list=[cur,auto.s?auto.c+'›'+auto.s:auto.c,...Object.keys(n).sort((a,b)=>n[b]-n[a])];
+  return[...new Set(list)].filter(k=>S.cfg.cats.some(c=>c.n===splitCS(k).c)).slice(0,6);
+}
+function dRender(){
+  if(!CUR)return;
+  const v=$('#dcat').value,sel=splitCS(v),q=norm($('#dq').value);
+  $('#dsug').innerHTML=q?'':dSuggest().map(k=>`<button type="button" data-pk="${esc(k)}" aria-pressed="${k===v}">${emo(catOf(splitCS(k).c),'xs')}${esc(keyLabel(k))}</button>`).join('');
+  let h='';
+  if(q){
+    const hits=[];
+    for(const c of S.cfg.cats){if(norm(c.n).includes(q))hits.push(c.n);for(const x of c.subs||[])if(norm(x.n).includes(q)||norm(c.n+' '+x.n).includes(q))hits.push(c.n+'›'+x.n)}
+    h=hits.length?`<div class="clist">${hits.slice(0,40).map(k=>`<button type="button" data-pk="${esc(k)}" aria-pressed="${k===v}">${emo(catOf(splitCS(k).c),'s')}<span>${esc(keyLabel(k))}</span></button>`).join('')}</div>`:'<p class="sm mut">Aucune catégorie ne correspond.</p>';
+    h+=`<button type="button" class="cnew" data-pknew="${esc($('#dq').value.trim())}">+ Créer « ${esc($('#dq').value.trim())} »</button>`;
+  }else if(DOPEN){
+    const c=catOf(DOPEN);
+    h=`<button type="button" class="cback" data-back>‹ Toutes les catégories</button>
+    <div class="clist"><button type="button" data-pk="${esc(c.n)}" aria-pressed="${v===c.n}">${emo(c,'s')}<span>${esc(c.n)} <span class="mut sm">(sans sous-catégorie)</span></span></button>
+    ${(c.subs||[]).map(x=>{const k=c.n+'›'+x.n;return`<button type="button" data-pk="${esc(k)}" aria-pressed="${k===v}">${emo(c,'s')}<span>${esc(x.n)}</span></button>`}).join('')}</div>
+    <button type="button" class="cnew" data-pknew="${esc(c.n)} › ">+ Nouvelle sous-catégorie de ${esc(c.n)}</button>`;
+  }else{
+    const pos=CUR.a>0,rank=c=>c.n==='Revenus'?(pos?0:2):c.x?(pos?1:1):(pos?2:0);
+    const cats=[...S.cfg.cats].sort((a,b)=>rank(a)-rank(b));
+    h=`<div class="cgrid">${cats.map(c=>`<button type="button" ${c.subs?.length?`data-dopen="${esc(c.n)}"`:`data-pk="${esc(c.n)}"`} aria-pressed="${sel.c===c.n}">${emo(c)}<span>${esc(c.n)}</span>${c.subs?.length?'<small>'+c.subs.length+' ›</small>':''}</button>`).join('')}
+    <button type="button" data-pknew="">${'<span class="emo" style="--c:var(--mut)">＋</span>'}<span>Nouvelle</span></button></div>`;
+  }
+  $('#dgrid').innerHTML=h;
+}
+$('#dlg').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!$('#dlg').contains(b))return;
+  const d=b.dataset;
+  if(d.pk!==undefined){e.stopPropagation();$('#dq').value='';pick(d.pk);if(DOPEN||splitCS(d.pk).s)DOPEN=splitCS(d.pk).c;dRender();return}
+  if(d.dopen!==undefined){e.stopPropagation();DOPEN=d.dopen;pick(d.dopen);$('#dgrid').scrollIntoView({block:'nearest'});return}
+  if(d.back!==undefined){e.stopPropagation();DOPEN=null;dRender();return}
+  if(d.pknew!==undefined){e.stopPropagation();$('#dq').value='';pick('__new');$('#dnew').value=d.pknew;$('#dnew').focus();return}
+});
+$('#dq').addEventListener('input',()=>dRender());
+$('#dq').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const hits=$('#dgrid').querySelectorAll('.clist [data-pk]');if(hits.length===1)hits[0].click();else $('#dq').blur()});
 
 /* ---------- sauvegardes (version autonome) ---------- */
 function restore(txt){
@@ -995,7 +1052,6 @@ document.addEventListener('click',e=>{
   }
 });
 $('#dcancel').addEventListener('click',()=>$('#dlg').close('cancel'));
-$('#dcat').addEventListener('change',()=>{const v=$('#dcat').value;$('#dnewbox').classList.toggle('hide',v!=='__new');if(v==='__new')$('#dnew').focus();$('#drule').classList.toggle('hide',CUR&&v===ckey(CUR))});
 $('#dlg').addEventListener('close',()=>{
   if($('#dlg').returnValue!=='ok'||!CUR)return;
   const keys=new Set([mk(CUR)]);
@@ -1088,6 +1144,36 @@ nav button[aria-current=page]{color:var(--ink)}nav button[aria-current=page] svg
 button.pri{background:var(--head);border-color:var(--head)}
 #mini{position:fixed;top:0;left:0;right:0;z-index:6;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;transform:translateY(-100%);transition:transform .2s ease}#mini b{font-size:18px;font-weight:800}#mini span::first-letter{text-transform:uppercase}body.scrolled #mini{transform:none}#mini{background:var(--head);color:#fff;border-radius:0 0 20px 20px;box-shadow:0 6px 18px rgba(0,0,0,.15)}
 @media (prefers-reduced-motion:reduce){#mini{transition:none}}
+</style>
+<style>
+/* ===== Choix de la catégorie ===== */
+#dform{padding:16px 16px 0}
+.dgrab{display:none}
+@media (max-width:600px){
+  dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:22px 22px 0 0;max-height:92vh;height:88vh}
+  #dform{min-height:100%;display:flex;flex-direction:column}.dfoot{margin-top:auto!important}
+  dialog[open]{animation:sheet .22s ease-out}
+  .dgrab{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 10px}
+}
+@keyframes sheet{from{transform:translateY(60px)}to{transform:none}}
+.dhead{display:flex;gap:12px;align-items:flex-start}
+.damt{font-size:20px;font-weight:800;white-space:nowrap}
+.dsel{display:flex;align-items:center;gap:6px;margin:14px 0 8px;font-size:15px}
+.dsel b{overflow-wrap:anywhere}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;margin:0 -16px;padding-left:16px;padding-right:16px}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:40px;border-radius:999px;font-size:14px;display:flex;align-items:center;gap:6px;padding:0 12px 0 5px;background:var(--card)}
+.chips button[aria-pressed=true],.cgrid button[aria-pressed=true],.clist button[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);background:color-mix(in srgb,var(--blue) 10%,var(--card))}
+.emo.xs{width:30px;height:30px;font-size:15px;border-radius:999px}
+#dq{margin-top:6px}
+.cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.cgrid button{display:grid;justify-items:center;align-content:center;gap:4px;padding:10px 4px 8px;min-height:92px;font-size:13px;font-weight:600;line-height:1.15;border-radius:16px;background:var(--card);text-align:center;position:relative}
+.cgrid button small{position:absolute;top:6px;right:8px;font-size:11px;color:var(--mut);font-weight:600}
+.clist{display:grid;gap:6px;margin-top:10px}
+.clist button{display:flex;align-items:center;gap:10px;text-align:left;font-weight:600;background:var(--card);border-radius:14px;min-height:52px;padding:6px 10px}
+.cback{border:0;background:none;padding:0 2px;color:var(--blue);margin-top:10px;min-height:36px}
+.cnew{width:100%;margin-top:8px;border-style:dashed;background:none;color:var(--blue)}
+.dfoot{position:sticky;bottom:0;background:var(--bg);margin:14px -16px 0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 </style>
 </body>
 </html>
