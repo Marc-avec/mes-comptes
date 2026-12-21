@@ -7,21 +7,21 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#0a5cff">
+<meta name="theme-color" content="#1d3557">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mes comptes">
-<meta name="claude:search" content="Application personnelle de gestion de budget dans l'esprit d'un agrégateur de comptes comme Linxo. On importe les relevés PDF, CSV ou Excel de ses banques, les opérations sont classées automatiquement par catégorie, avec budgets mensuels, dépenses par catégorie, évolution sur douze mois et soldes par compte. Interface mobile sobre, blanche et bleue, avec barres colorées.">
+<meta name="claude:search" content="Application personnelle de gestion de budget dans l'esprit d'un agrégateur de comptes comme Linxo. On importe les relevés PDF, CSV ou Excel de ses banques, les opérations sont classées automatiquement par catégorie, avec budgets mensuels, dépenses par catégorie, évolution sur douze mois et soldes par compte. Interface mobile sobre, en-tête bleu marine, anneau des dépenses et icônes par catégorie.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mut:light-dark(#5b6470,#98a2ae);--line:light-dark(#e3e6ea,#262d37);--card:light-dark(#f4f6f8,#161b22);--blue:#0a5cff;--red:#e6261f;--green:#00a05a;--amber:#ffb400}
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#0f1114);--ink:light-dark(#1c1f24,#e8eaed);--mut:light-dark(#6b7078,#9aa0a8);--line:light-dark(#e7e7e3,#262a31);--card:light-dark(#fff,#181b20);--head:light-dark(#1d3557,#172a45);--blue:#3d5a80;--red:#c44536;--green:#2f8f5b;--amber:#e09f3e}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 @supports not (color:light-dark(#fff,#000)){
-:root{--bg:#fff;--ink:#111418;--mut:#5b6470;--line:#e3e6ea;--card:#f4f6f8}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1116;--ink:#e9edf2;--mut:#98a2ae;--line:#262d37;--card:#161b22}}
-:root[data-theme=dark]{--bg:#0e1116;--ink:#e9edf2;--mut:#98a2ae;--line:#262d37;--card:#161b22}
+:root{--bg:#f4f4f2;--ink:#1c1f24;--mut:#6b7078;--line:#e7e7e3;--card:#fff;--head:#1d3557}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1114;--ink:#e8eaed;--mut:#9aa0a8;--line:#262a31;--card:#181b20;--head:#172a45}}
+:root[data-theme=dark]{--bg:#0f1114;--ink:#e8eaed;--mut:#9aa0a8;--line:#262a31;--card:#181b20;--head:#172a45}
 }
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -70,6 +70,7 @@ header main{display:grid;gap:6px}
     <div class="kpis"><div><small>Revenus</small><b id="krev">—</b></div><div><small>Épargne</small><b id="kep">—</b></div><div><small>Reste</small><b id="kres">—</b></div></div>
   </div>
 </main></header>
+<div id="mini" aria-hidden="true"><span id="minim"></span><b id="miniv"></b></div>
 
 <main>
 <section id="v-dash"></section>
@@ -212,24 +213,24 @@ const fnv=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=
 
 const C=(n,c,k,subs,x)=>({n,c,k:k?k.split(','):[],x:!!x,subs:(subs||[]).map(([sn,sk])=>({n:sn,k:sk?sk.split(','):[]}))});
 const CATS0=()=>[
-C('Logement','#7a4cff','loyer,syndic,taxe fonciere,fioul,gaz de',[['Prêt','pret immo,echeance pret,caci,garantie emprunteur,credit immo'],['Électricité','edf,engie,totalenergies elec,ekwateur,electricite'],['Eau','veolia,saur,suez,eau'],['Internet','orange,sfr,free,bouygues,sosh,red by,fibre'],['Entretien et travaux','leroy merlin,castorama,brico,weldom,point p,gedimat,plombier,electricien']]),
-C('Alimentation','#43a047','boucher,primeur,fromager,epicerie,allegrets',[['Supermarché','carrefour,leclerc,intermarche,itm,ecomarche,auchan,lidl,super u,hyper u,u express,monoprix,casino,biocoop,aldi,netto,grand frais,franprix,spar,vival,picard,monop'],['Boulangerie','boulang,patisserie,pain,petits pains']]),
-C('Transport','#0a5cff','blablacar,uber',[['Carburant','total,esso,bp,shell,avia,station,carburant,dyneff'],['Train et transports en commun','sncf,ouigo,trainline,ratp,tcl,navigo,tram'],['Péage et parking','peage,aprr,area,vinci,sanef,asf,parking,indigo'],['Entretien véhicule','norauto,feu vert,speedy,midas,garage,controle technique,pneu']]),
-C('Loisirs','#ff7a00','',[['Chevaux','equus,equestr,sellerie,equitation,marechal,cheval,padd'],['Moutons','bergerie,ovin'],['Ruches','apicult,ruche,abeille,icko'],['Sorties et restaurants','restaurant,resto,mcdo,mc donald,burger king,kfc,brasserie,pizz,sushi,uber eats,deliveroo,cinema,glaces,pret a manger'],['Vacances','booking,airbnb,hotel,camping,gites,abritel'],['Sport','decathlon,intersport,go sport,piscine']]),
-C('Achats','#c2185b','',[['Vêtements','vinted,leboncoin']]),
-C('Santé','#e6261f','',[['Médecin et pharmacie','pharmacie,medecin,docteur,dentiste,kine,ophtalm,laboratoire,hopital,clinique,opticien'],['Mutuelle','mutuelle,mgen,mgas,harmonie']]),
-C('Dons','#ec407a','oxfam,don,croix rouge,msf,unicef,fondation,restos du coeur,secours'),
-C('Abonnements','#00a3c4','netflix,spotify,deezer,canal+,disney,amazon prime,apple.com,google,abonnement,lemonde,le monde,mediapart,pathe home'),
-C('Assurances','#6d4c41','assurance,maif,macif,matmut,axa,groupama,pacifica,allianz,mma,gmf'),
-C('Impôts','#455a64','dgfip,impot,finances publique,tresor public,prelevement a la source'),
-C('Banque et frais','#9e9e9e','cotisation,frais,commission,agios,interets debiteurs'),
-C('Retraits','#ffb400','retrait,dab'),
-{...C('Épargne','#00897b','epargne,livret,savings,assurance vie,ldds',[],1),e:true},
-C('Dépenses travail','#3949ab','',[],1),
-C('Virements internes','#8d99a6','',[],1),
-C('Revenus','#00a05a','',[['Salaire','salaire,paie,remuneration'],['Allocations','caf,allocation,france travail,pole emploi'],['Remboursements santé','cpam,mgen,mutuelle,ameli,harmonie,macsf,frais medicaux']]),
-C('Divers','#b0b8c1','')];
-const defCfg=()=>({v:5,cats:CATS0(),rules:[],budgets:{},accounts:[{id:'LCL',name:'LCL',init:0},{id:'CA',name:'Crédit Agricole',init:0}]});
+C('Logement','#3d5a80','loyer,syndic,taxe fonciere,fioul,gaz de',[['Prêt','pret immo,echeance pret,caci,garantie emprunteur,credit immo'],['Électricité','edf,engie,totalenergies elec,ekwateur,electricite'],['Eau','veolia,saur,suez,eau'],['Internet','orange,sfr,free,bouygues,sosh,red by,fibre'],['Entretien et travaux','leroy merlin,castorama,brico,weldom,point p,gedimat,plombier,electricien']]),
+C('Alimentation','#6a994e','boucher,primeur,fromager,epicerie,allegrets',[['Supermarché','carrefour,leclerc,intermarche,itm,ecomarche,auchan,lidl,super u,hyper u,u express,monoprix,casino,biocoop,aldi,netto,grand frais,franprix,spar,vival,picard,monop'],['Boulangerie','boulang,patisserie,pain,petits pains']]),
+C('Transport','#5fa8d3','blablacar,uber',[['Carburant','total,esso,bp,shell,avia,station,carburant,dyneff'],['Train et transports en commun','sncf,ouigo,trainline,ratp,tcl,navigo,tram'],['Péage et parking','peage,aprr,area,vinci,sanef,asf,parking,indigo'],['Entretien véhicule','norauto,feu vert,speedy,midas,garage,controle technique,pneu']]),
+C('Loisirs','#e09f3e','',[['Chevaux','equus,equestr,sellerie,equitation,marechal,cheval,padd'],['Moutons','bergerie,ovin'],['Ruches','apicult,ruche,abeille,icko'],['Sorties et restaurants','restaurant,resto,mcdo,mc donald,burger king,kfc,brasserie,pizz,sushi,uber eats,deliveroo,cinema,glaces,pret a manger'],['Vacances','booking,airbnb,hotel,camping,gites,abritel'],['Sport','decathlon,intersport,go sport,piscine']]),
+C('Achats','#b56576','',[['Vêtements','vinted,leboncoin']]),
+C('Santé','#c8553d','',[['Médecin et pharmacie','pharmacie,medecin,docteur,dentiste,kine,ophtalm,laboratoire,hopital,clinique,opticien'],['Mutuelle','mutuelle,mgen,mgas,harmonie']]),
+C('Dons','#d4a5a5','oxfam,don,croix rouge,msf,unicef,fondation,restos du coeur,secours'),
+C('Abonnements','#2a9d8f','netflix,spotify,deezer,canal+,disney,amazon prime,apple.com,google,abonnement,lemonde,le monde,mediapart,pathe home'),
+C('Assurances','#8d7b68','assurance,maif,macif,matmut,axa,groupama,pacifica,allianz,mma,gmf'),
+C('Impôts','#5c677d','dgfip,impot,finances publique,tresor public,prelevement a la source'),
+C('Banque et frais','#a3a3a3','cotisation,frais,commission,agios,interets debiteurs'),
+C('Retraits','#c9a227','retrait,dab'),
+{...C('Épargne','#3a7d6b','epargne,livret,savings,assurance vie,ldds',[],1),e:true},
+C('Dépenses travail','#4a5a70','',[],1),
+C('Virements internes','#9aa5b1','',[],1),
+C('Revenus','#2f8f5b','',[['Salaire','salaire,paie,remuneration'],['Allocations','caf,allocation,france travail,pole emploi'],['Remboursements santé','cpam,mgen,mutuelle,ameli,harmonie,macsf,frais medicaux']]),
+C('Divers','#b8bec6','')];
+const defCfg=()=>({v:6,cats:CATS0(),rules:[],budgets:{},accounts:[{id:'LCL',name:'LCL',init:0},{id:'CA',name:'Crédit Agricole',init:0}]});
 
 const S={tx:[],cfg:defCfg()};
 const U={period:'m',open:new Set(),view:'dash',month:today().slice(0,7),q:'',facc:'',fcat:'',fmon:'',lim:150,ready:false};
@@ -269,22 +270,26 @@ function migrate(){
   const old=S.cfg;
   if((old.v||1)>=2){
     old.cats.forEach(c=>{c.subs=c.subs||[];c.k=c.k||[]});
-    if(old.v>=5)return false;
+    if(old.v>=6)return false;
     if(old.v<4){
     if(old.v<3){
     /* v3 : Achats › Vêtements (Vinted, Leboncoin) et Des Allegrets en Alimentation */
     let a=old.cats.find(c=>c.n==='Achats');
-    if(!a){a={n:'Achats',c:'#c2185b',k:[],x:false,subs:[]};const i=old.cats.findIndex(c=>c.n==='Santé');old.cats.splice(i<0?old.cats.length-1:i,0,a)}
+    if(!a){a={n:'Achats',c:'#b56576',k:[],x:false,subs:[]};const i=old.cats.findIndex(c=>c.n==='Santé');old.cats.splice(i<0?old.cats.length-1:i,0,a)}
     let v=a.subs.find(x=>x.n==='Vêtements');if(!v)a.subs.push(v={n:'Vêtements',k:[]});
     for(const k of['vinted','leboncoin'])if(!v.k.includes(k))v.k.push(k);
     const al=old.cats.find(c=>c.n==='Alimentation');if(al&&!al.k.includes('allegrets'))al.k.push('allegrets');
     }
     /* v4 : catégorie Épargne, suivie à part des dépenses */
-    if(!old.cats.some(c=>c.e||c.n==='Épargne')){const i=old.cats.findIndex(c=>c.n==='Dépenses travail');old.cats.splice(i<0?old.cats.length-1:i,0,{n:'Épargne',c:'#00897b',k:['epargne','livret','savings','assurance vie','ldds'],x:true,e:true,subs:[]})}
+    if(!old.cats.some(c=>c.e||c.n==='Épargne')){const i=old.cats.findIndex(c=>c.n==='Dépenses travail');old.cats.splice(i<0?old.cats.length-1:i,0,{n:'Épargne',c:'#3a7d6b',k:['epargne','livret','savings','assurance vie','ldds'],x:true,e:true,subs:[]})}
     else old.cats.forEach(c=>{if(c.n==='Épargne'){c.e=true;c.x=true}});
     }
     /* v5 : les mots-clés hors stats valent aussi pour les montants positifs (retour d'épargne) */
-    old.v=5;recat();return true;
+    if(old.v<5){old.v=5;recat()}
+    /* v6 : palette sobre (seules les couleurs restées par défaut changent) */
+    const OC={'Logement':['#7a4cff','#3d5a80'],'Alimentation':['#43a047','#6a994e'],'Transport':['#0a5cff','#5fa8d3'],'Loisirs':['#ff7a00','#e09f3e'],'Achats':['#c2185b','#b56576'],'Santé':['#e6261f','#c8553d'],'Dons':['#ec407a','#d4a5a5'],'Abonnements':['#00a3c4','#2a9d8f'],'Assurances':['#6d4c41','#8d7b68'],'Impôts':['#455a64','#5c677d'],'Banque et frais':['#9e9e9e','#a3a3a3'],'Retraits':['#ffb400','#c9a227'],'Épargne':['#00897b','#3a7d6b'],'Dépenses travail':['#3949ab','#4a5a70'],'Virements internes':['#8d99a6','#9aa5b1'],'Revenus':['#00a05a','#2f8f5b'],'Divers':['#b0b8c1','#b8bec6']},OP=['#d81b60','#8e24aa','#3949ab','#00897b','#7cb342','#f4511e','#6d4c41','#546e7a','#c0ca33','#039be5'];
+    for(const c of old.cats){const m=OC[c.n];if(m&&c.c===m[0])c.c=m[1];else{const i=OP.indexOf(c.c);if(i>=0)c.c=PAL[i]}}
+    old.v=6;return true;
   }
   const nc=defCfg();nc.accounts=old.accounts||nc.accounts;
   const map=n=>{const m=MAP1[norm(n)];if(m)return{c:m[0],s:m[1]};if(nc.cats.some(c=>c.n===n))return{c:n,s:''};return null};
@@ -379,6 +384,8 @@ function monthStats(m){
 }
 const balance=id=>{const a=S.cfg.accounts.find(x=>x.id===id);return(a?.init||0)+S.tx.filter(t=>t.acc===id).reduce((s,t)=>s+t.a,0)};
 
+const EMO={'Logement':'🏠','Alimentation':'🛒','Transport':'🚗','Loisirs':'🎉','Achats':'🛍️','Santé':'💊','Dons':'💝','Abonnements':'📺','Assurances':'🛡️','Impôts':'🏛️','Banque et frais':'🏦','Retraits':'💶','Épargne':'🐷','Dépenses travail':'💼','Virements internes':'🔁','Revenus':'💰','Divers':'📦'};
+const emo=(c,cls='')=>`<span class="emo ${cls}" style="--c:${esc(c.c)}">${EMO[c.n]||esc(c.n[0])}</span>`;
 /* ---------- vues ---------- */
 function show(v){
   U.view=v;
@@ -414,7 +421,7 @@ function header(){
   $('#pm').setAttribute('aria-pressed',!isYear());$('#py').setAttribute('aria-pressed',isYear());
   $('#mlab').textContent=isYear()?mshort(addM(U.month,-11))+' – '+mshort(U.month):mlabel(U.month);
   $('#kdeplab').textContent=isYear()?'Dépenses sur 12 mois':'Dépenses du mois';
-  $('#kdep').textContent=E0(st.dep);
+  $('#kdep').textContent=E0(st.dep);$('#minim').textContent=$('#mlab').textContent;$('#miniv').textContent=E0(st.dep);
   $('#krev').textContent=E0(st.rev);
   $('#kep').textContent=E0(st.ep);
   $('#kres').textContent=E0(st.rev-st.dep-st.ep);
@@ -435,27 +442,27 @@ function vDash(){
   const ms=[];for(let i=11;i>=0;i--){const m=addM(U.month,-i);ms.push({m,...monthStats(m)})}
   const mm=Math.max(1,...ms.map(x=>Math.max(x.dep,x.rev)));
   el.innerHTML=`
+  <h2>${Y?'Répartition des dépenses sur 12 mois':'Dépenses par catégorie'}</h2>
+  ${Y?`<p class="sm mut" style="margin-top:-6px">${st.months} mois avec des opérations importées sur la période${st.months<12?' : les moyennes portent sur ces mois-là.':'.'}</p>`:''}
+  ${pos.length?(()=>{let a=0;const g=pos.map(r=>{const s=a;a+=r.v/tv*360;return`${catOf(r.n).c} ${s}deg ${a}deg`}).join(',');return`<div class="card donut"><div class="ring" style="background:conic-gradient(${g})" role="img" aria-label="Répartition des dépenses"><b>${E0(st.dep)}<small>dépensés</small></b></div><ul>${pos.slice(0,6).map(r=>`<li><span class="dot" style="background:${esc(catOf(r.n).c)}"></span><span>${esc(r.n)}</span><span>${Math.round(r.v/tv*100)} %</span></li>`).join('')}</ul></div>`})():''}
+  ${rows.length?rows.map(r=>{const c=catOf(r.n),over=r.b&&r.v>r.b,open=U.open.has(r.n);return`<div class="card">
+    <button data-tog="${esc(r.n)}" aria-expanded="${open}" style="display:block;width:100%;text-align:left;font-weight:400;border:0;background:none;padding:0;min-height:44px">
+    <div style="display:flex;justify-content:space-between;gap:8px"><span style="display:flex;align-items:center;gap:6px">${emo(c,'s')}${esc(r.n)} <span class="mut">${open?'▾':'▸'}</span></span><b class="${over?'neg':''}">${E0(r.v)}${r.b?` <span class="mut sm">/ ${E0(r.b)}</span>`:''}</b></div>
+    <div class="sm mut">${r.v>0?Math.round(r.v/tv*100)+' % des dépenses':''}${Y&&r.v>0?` · ${E0(r.v/nm)} par mois en moyenne`:''}</div>
+    <div class="bar"><i style="width:${Math.max(0,Math.min(100,r.v/(r.b||mx)*100))}%;background:${over?'var(--red)':esc(c.c)}"></i></div></button>
+    ${open?subRows(c,st,f,Y?nm:0)+`<button data-cat="${esc(r.n)}" style="margin-top:12px;width:100%">Voir les opérations</button>`:''}</div>`}).join(''):`<p class="mut">Aucune dépense ${Y?'sur ces 12 mois':'ce mois-ci'}.</p>`}
   <h2>Soldes</h2>
   <div class="card"><div class="mut sm">Total des comptes</div><div style="font-size:30px;font-weight:800" class="${tot<0?'neg':''}">${E(tot)}</div>
   ${accs.map(a=>`<div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-top:8px"><span>${esc(a.name)}</span><b class="${a.bal<0?'neg':''}">${E(a.bal)}</b></div>`).join('')}
   ${S.cfg.accounts.every(a=>!a.init)?'<p class="sm mut" style="margin-bottom:0">Soldes calculés à partir des opérations importées seulement. Renseigne le solde réel dans Réglages pour les caler.</p>':''}</div>
   ${recettes(st,Y,nm)}
-  <h2>${Y?'Répartition des dépenses sur 12 mois':'Dépenses par catégorie'}</h2>
-  ${Y?`<p class="sm mut" style="margin-top:-6px">${st.months} mois avec des opérations importées sur la période${st.months<12?' : les moyennes portent sur ces mois-là.':'.'}</p>`:''}
-  ${pos.length?`<div style="display:flex;height:22px;border-radius:8px;overflow:hidden;margin-bottom:6px" role="img" aria-label="Répartition des dépenses par catégorie">${pos.map(r=>`<span title="${esc(r.n)}" style="width:${r.v/tv*100}%;background:${esc(catOf(r.n).c)}"></span>`).join('')}</div>`:''}
-  ${rows.length?rows.map(r=>{const c=catOf(r.n),over=r.b&&r.v>r.b,open=U.open.has(r.n);return`<div class="card">
-    <button data-tog="${esc(r.n)}" aria-expanded="${open}" style="display:block;width:100%;text-align:left;font-weight:400;border:0;background:none;padding:0;min-height:44px">
-    <div style="display:flex;justify-content:space-between;gap:8px"><span><span class="dot" style="background:${esc(c.c)}"></span>${esc(r.n)} <span class="mut">${open?'▾':'▸'}</span></span><b class="${over?'neg':''}">${E0(r.v)}${r.b?` <span class="mut sm">/ ${E0(r.b)}</span>`:''}</b></div>
-    <div class="sm mut">${r.v>0?Math.round(r.v/tv*100)+' % des dépenses':''}${Y&&r.v>0?` · ${E0(r.v/nm)} par mois en moyenne`:''}</div>
-    <div class="bar"><i style="width:${Math.max(0,Math.min(100,r.v/(r.b||mx)*100))}%;background:${over?'var(--red)':esc(c.c)}"></i></div></button>
-    ${open?subRows(c,st,f,Y?nm:0)+`<button data-cat="${esc(r.n)}" style="margin-top:12px;width:100%">Voir les opérations</button>`:''}</div>`}).join(''):`<p class="mut">Aucune dépense ${Y?'sur ces 12 mois':'ce mois-ci'}.</p>`}
   <h2>Sur 12 mois</h2>
   <p class="sm mut"><span class="dot" style="background:var(--green)"></span>Revenus <span class="dot" style="background:var(--red);margin-left:12px"></span>Dépenses</p>
   ${ms.map(x=>`<button data-month="${x.m}" style="display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:10px;align-items:center;width:100%;background:none;border:0;padding:4px 0;font-weight:400;${x.m===U.month?'color:var(--blue);font-weight:800':''}">
     <span class="sm" style="text-align:left">${['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][+x.m.slice(5)-1]} ${x.m.slice(2,4)}</span>
     <span style="display:block"><span class="bar" style="margin:0;height:8px;background:none"><i style="width:${x.rev/mm*100}%;background:var(--green)"></i></span><span class="bar" style="margin:3px 0 0;height:8px;background:none"><i style="width:${x.dep/mm*100}%;background:var(--red)"></i></span></span></button>`).join('')}`;
 }
-const RPAL=['#00a05a','#0a5cff','#ffb400','#7a4cff','#00a3c4','#ff7a00','#e6261f'];
+const RPAL=['#2f8f5b','#3d5a80','#c9a227','#2a9d8f','#5fa8d3','#e09f3e','#c8553d'];
 function recettes(st,Y,nm){
   const rc=catOf('Revenus'),names=[...(rc.subs||[]).map(x=>x.n),''];
   const rows=names.map((n,i)=>({n,v:st.rs[n]||0,col:n?RPAL[i%RPAL.length]:'#b0b8c1'})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v);
@@ -499,7 +506,7 @@ function vOps(){
   for(const t of f.slice(0,U.lim)){
     if(t.d!==last){h+=`<div class="day">${esc(dlabel(t.d))}</div>`;last=t.d}
     const c=catOf(t.c);
-    h+=`<button class="op" data-id="${esc(t.id)}"><span class="dot" style="background:${esc(c.c)}"></span><span class="l"><b>${esc(t.l)}</b><small>${esc(catLabel(t))} · ${esc(accName(t.acc))}${t.n?' · '+esc(t.n):''}</small></span><span class="a ${t.a>0?'pos':''}">${E(t.a)}</span></button>`;
+    h+=`<button class="op" data-id="${esc(t.id)}">${emo(c)}<span class="l"><b>${esc(t.l)}</b><small>${esc(catLabel(t))} · ${esc(accName(t.acc))}${t.n?' · '+esc(t.n):''}</small></span><span class="a ${t.a>0?'pos':''}">${E(t.a)}</span></button>`;
   }
   $('#oplist').innerHTML=h;
   $('#more').classList.toggle('hide',f.length<=U.lim);
@@ -789,7 +796,7 @@ function recat(all){
   return keys;
 }
 
-const PAL=['#d81b60','#8e24aa','#3949ab','#00897b','#7cb342','#f4511e','#6d4c41','#546e7a','#c0ca33','#039be5'];
+const PAL=['#b56576','#4a6fa5','#4a5a70','#3a7d6b','#7ea16b','#d08c60','#8d7b68','#6c7a89','#a8a060','#5c9ead'];
 function addCat(n){
   n=String(n||'').replace(/[›]/g,'-').trim();if(!n)return null;
   const ex=S.cfg.cats.find(c=>norm(c.n)===norm(n));if(ex)return ex.n;
@@ -966,11 +973,40 @@ $('#bsolde').addEventListener('change',()=>{if(BATCH)renderBatch()});
 $('#blist').addEventListener('change',e=>{const i=e.target.dataset.bi;if(i===undefined||!BATCH)return;BATCH[+i].acc=e.target.value;renderBatch()});
 addEventListener('claude:export',e=>e.detail.setRows('#oplist',opsFiltered().map(t=>({Date:t.d,Libellé:t.l,Montant:t.a,Catégorie:t.c,'Sous-catégorie':t.s||'',Compte:accName(t.acc),Note:t.n||''}))));
 
+addEventListener('scroll',()=>document.body.classList.toggle('scrolled',U.view==='dash'&&scrollY>$('header').offsetHeight-56),{passive:true});
 show('dash');
 connect();
 try{navigator.storage?.persist?.()}catch(e){}
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
+<style>
+/* ===== Thème sobre : en-tête bleu marine, anneau, icônes ===== */
+body{font-variant-numeric:tabular-nums;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+header{background:var(--head);border-radius:0 0 28px 28px;padding-bottom:26px;border-bottom:1px solid light-dark(transparent,var(--line))}
+#sync{background:rgba(255,255,255,.08)}
+.mon b{text-transform:none}.mon b::first-letter{text-transform:uppercase}
+.mon button{background:rgba(255,255,255,.08);border-radius:50%;width:40px;min-width:40px;min-height:40px}
+.seg{background:rgba(255,255,255,.08)}.seg,.seg button{border-radius:999px}.seg button[aria-pressed=true]{background:#fff;color:#1f2630}
+.big{font-size:50px;letter-spacing:-.03em}
+.kpis div{background:rgba(255,255,255,.07);border-radius:16px}
+.card{border-radius:20px;box-shadow:0 1px 3px light-dark(rgba(0,0,0,.05),transparent);border:1px solid light-dark(transparent,var(--line))}
+h2{font-size:19px}
+.bar{height:8px;border-radius:999px;background:light-dark(#efefec,#252930)}.bar i{border-radius:999px}
+.donut{display:grid;grid-template-columns:150px 1fr;gap:18px;align-items:center}
+.donut .ring{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;position:relative}
+.donut .ring::after{content:"";position:absolute;inset:20px;border-radius:50%;background:var(--card)}
+.donut .ring b{position:relative;z-index:1;text-align:center;font-size:18px;line-height:1.1}.donut .ring small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+.donut ul{list-style:none;margin:0;padding:0;font-size:14px}.donut li{display:flex;gap:6px;align-items:center;margin:4px 0}.donut li span:last-child{margin-left:auto;font-weight:700}
+.emo{flex:none;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:20px;background:color-mix(in srgb,var(--c) 15%,transparent)}
+.emo.s{width:34px;height:34px;font-size:17px;border-radius:11px;margin-right:4px}
+.day{text-transform:none;font-weight:600}.day::first-letter{text-transform:uppercase}
+.op{background:var(--card);border:1px solid light-dark(transparent,var(--line));border-radius:16px;padding:10px 12px;margin-bottom:8px}
+nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:24px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,.08);padding-bottom:0}
+nav button[aria-current=page]{color:var(--ink)}nav button[aria-current=page] svg{stroke:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);border-radius:999px;padding:3px 14px;width:52px;height:28px;box-sizing:border-box}
+button.pri{background:var(--head);border-color:var(--head)}
+#mini{position:fixed;top:0;left:0;right:0;z-index:6;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;transform:translateY(-100%);transition:transform .2s ease}#mini b{font-size:18px;font-weight:800}#mini span::first-letter{text-transform:uppercase}body.scrolled #mini{transform:none}#mini{background:var(--head);color:#fff;border-radius:0 0 20px 20px;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+@media (prefers-reduced-motion:reduce){#mini{transition:none}}
+</style>
 </body>
 </html>
