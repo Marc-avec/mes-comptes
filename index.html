@@ -126,6 +126,7 @@ header main{display:grid;gap:6px}
     </div>
     <p id="isum" class="sm"></p>
     <label id="isoldebox" class="hide" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="isolde" type="checkbox" checked style="width:22px;min-height:22px;flex:none"> <span id="isoldelab"></span></label>
+    <label id="idupbox" class="hide" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="idup" type="checkbox" style="width:22px;min-height:22px;flex:none"> Importer quand même les doublons probables</label>
     <div class="prev"><table id="iprev"></table></div>
     <button id="igo" class="pri" style="width:100%;margin-top:14px">Importer</button>
   </div>
@@ -134,6 +135,7 @@ header main{display:grid;gap:6px}
     <p id="bsum" class="sm"></p>
     <div id="blist"></div>
     <label id="bsoldebox" class="hide" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="bsolde" type="checkbox" checked style="width:22px;min-height:22px;flex:none"> Caler le solde de chaque compte sur son relevé PDF le plus récent</label>
+    <label id="bdupbox" class="hide" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="bdup" type="checkbox" style="width:22px;min-height:22px;flex:none"> Importer quand même les doublons probables</label>
     <button id="bgo" class="pri" style="width:100%;margin-top:14px">Importer</button>
   </div>
   <p id="imsg" class="card hide"></p>
@@ -158,6 +160,10 @@ header main{display:grid;gap:6px}
   <input id="bkfile" type="file" accept=".json,application/json" class="hide">
   <div class="row" style="margin-top:8px"><button id="bkcopy">Copier la sauvegarde</button><button id="bkshow">Coller une sauvegarde…</button></div>
   <div id="bkbox" class="hide"><label for="bktxt">Colle ici une sauvegarde</label><textarea id="bktxt"></textarea><button id="bkgo" class="pri" style="margin-top:8px">Restaurer cette sauvegarde</button></div>
+  <h2>Doublons</h2>
+  <p class="sm mut">Opérations importées deux fois, par exemple depuis un relevé PDF et un export CSV : même compte, même montant, dates proches et libellés ressemblants.</p>
+  <button id="dupscan">Rechercher les doublons</button>
+  <div id="duplist"></div>
   <h2>Zone sensible</h2>
   <button id="wipe" class="dng">Effacer toutes les opérations</button>
   <p id="setmsg" class="sm"></p>
@@ -389,6 +395,7 @@ const emo=(c,cls='')=>`<span class="emo ${cls}" style="--c:${esc(c.c)}">${EMO[c.
 /* ---------- vues ---------- */
 function show(v){
   U.view=v;
+  if(v!=='set'){DUPS=null;$('#duplist').innerHTML=''}
   for(const s of['dash','ops','imp','set'])$('#v-'+s).classList.toggle('hide',s!==v);
   $('#hdash').classList.toggle('hide',v!=='dash');
   document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.v===v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
@@ -584,16 +591,73 @@ function build(rows,m,acc){
     if(/^solde/i.test(l))continue;
     out.push({d,a,l});
   }
-  return finalize(out,acc);
+  return finalize(out,acc,'csv');
 }
-function finalize(list,acc){
+function finalize(list,acc,src){
   const seen={};
   return list.map(({d,a,l})=>{
     const key=acc+'|'+d+'|'+a.toFixed(2)+'|'+norm(l);seen[key]=(seen[key]||0)+1;
     const k2=key+'|'+seen[key];
-    return{id:fnv(k2)+fnv('#'+k2),d,a:Math.round(a*100)/100,l,acc};
+    return{id:fnv(k2)+fnv('#'+k2),d,a:Math.round(a*100)/100,l,acc,src};
   });
 }
+/* ---------- doublons entre formats (relevé PDF / export CSV) ---------- */
+const GEN=new Set('carte paiement prelevement prlv sepa virement achat facture retrait echeance avoir remise cheque frais releve mandat card date emis recu inst'.split(' '));
+const sig=l=>new Set(norm(l).replace(/[^a-z ]/g,' ').split(' ').filter(w=>w.length>=4&&!GEN.has(w)));
+const dday=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5;
+const cents=a=>Math.round(a*100);
+/* même opération vue dans deux formats : même compte et montant, dates à 3 jours près,
+   libellés différents (sinon l'empreinte exacte l'aurait reconnue) mais un mot en commun, ou même jour */
+function sameOp(t,u){
+  if(t.acc!==u.acc||cents(t.a)!==cents(u.a))return false;
+  if(t.src&&u.src&&t.src===u.src)return false;
+  if(norm(t.l)===norm(u.l))return false;
+  const dd=dday(t.d,u.d);if(dd>3)return false;
+  if(dd===0)return true;
+  const A=sig(t.l);for(const w of sig(u.l))if(A.has(w))return true;
+  return false;
+}
+/* sépare les opérations lues en : déjà présentes (empreinte), doublons probables, nouvelles */
+function splitNew(tx,pool,claimed=new Set(),known=new Set()){
+  const ids=new Set(pool.map(t=>t.id)),by={};
+  for(const u of pool){const k=u.acc+'|'+cents(u.a);(by[k]||(by[k]=[])).push(u)}
+  const fresh=[],dups=[],rest=[];
+  for(const t of tx){if(ids.has(t.id))claimed.add(t.id);else if(!known.has(t.id))rest.push(t)}
+  for(const t of rest){
+    const c=(by[t.acc+'|'+cents(t.a)]||[]).filter(u=>!claimed.has(u.id)&&sameOp(t,u)).sort((x,y)=>dday(t.d,x.d)-dday(t.d,y.d))[0];
+    if(c){claimed.add(c.id);dups.push({t,u:c})}else fresh.push(t);
+  }
+  return{fresh,dups};
+}
+const fdate=d=>d.split('-').reverse().join('/');
+const dupHtml=dups=>`<details style="margin-top:4px"><summary class="sm" style="cursor:pointer">Voir les doublons probables</summary>${dups.slice(0,30).map(({t,u})=>`<div class="sm" style="border-top:1px solid var(--line);padding:6px 0"><b>${E(t.a)}</b> · ${esc(fdate(t.d))} <span class="mut">${esc(t.l.slice(0,50))}</span><br><span class="mut">déjà présente le ${esc(fdate(u.d))} : ${esc(u.l.slice(0,50))}</span></div>`).join('')}${dups.length>30?`<p class="sm mut">… et ${dups.length-30} autres.</p>`:''}</details>`;
+/* doublons déjà importés : paires d'opérations existantes */
+function findDups(){
+  const by={},out=[];
+  for(const t of S.tx){const k=t.acc+'|'+cents(t.a);(by[k]||(by[k]=[])).push(t)}
+  for(const k in by){
+    const g=by[k];if(g.length<2)continue;
+    g.sort((a,b)=>a.d.localeCompare(b.d));const used=new Set();
+    for(let i=0;i<g.length;i++){if(used.has(g[i]))continue;
+      for(let j=i+1;j<g.length&&dday(g[i].d,g[j].d)<=3;j++){
+        if(used.has(g[j])||!sameOp(g[i],g[j]))continue;
+        used.add(g[i]);used.add(g[j]);
+        /* on garde celle qui a été retouchée (catégorie ou note), sinon la plus ancienne dans l'appli */
+        let keep=g[i],drop=g[j];const w=t=>(t.m?2:0)+(t.n?1:0);
+        if(w(drop)>w(keep)||(w(drop)===w(keep)&&S.tx.indexOf(drop)<S.tx.indexOf(keep)))[keep,drop]=[drop,keep];
+        out.push({keep,drop});break;
+      }
+    }
+  }
+  return out.sort((a,b)=>b.keep.d.localeCompare(a.keep.d));
+}
+let DUPS=null;
+function vDups(){
+  const el=$('#duplist');if(!DUPS){el.innerHTML='';return}
+  if(!DUPS.length){el.innerHTML='<p class="sm pos">Aucun doublon trouvé.</p>';return}
+  el.innerHTML=`<p class="sm"><b>${DUPS.length}</b> doublon${DUPS.length>1?'s':''} probable${DUPS.length>1?'s':''}. Décoche ceux qui sont de vraies opérations distinctes.</p>`+DUPS.map((p,i)=>`<label class="card" style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);margin:8px 0"><input type="checkbox" data-dup="${i}" ${p.off?'':'checked'} style="width:22px;min-height:22px;flex:none;margin-top:2px"><span class="sm" style="flex:1"><b>${E(p.keep.a)}</b> · ${esc(accName(p.keep.acc))}<br>Gardée : ${esc(fdate(p.keep.d))} ${esc(p.keep.l)}<br><span class="neg">Supprimée : ${esc(fdate(p.drop.d))} ${esc(p.drop.l)}</span></span></label>`).join('')+`<button id="dupdel" class="dng" style="width:100%">Supprimer ${DUPS.filter(p=>!p.off).length} doublon(s)</button>`;
+}
+
 /* relevé PDF : lecture des colonnes par position */
 function parseStatement(pages){
   const N=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -685,7 +749,7 @@ function colOpts(extra){
 function impPreview(){
   const acc=$('#iacc').value;
   $('#imcols').classList.toggle('hide',!!IMP.pdf);
-  if(IMP.pdf)return showPreview(finalize(IMP.pdf.ops,acc),acc);
+  if(IMP.pdf)return showPreview(finalize(IMP.pdf.ops,acc,'pdf'),acc);
   const m=IMP.m;
   fillSel($('#mdate'),colOpts([]),String(m.date));
   fillSel($('#mlabel'),colOpts([['-2','Toutes les autres colonnes']]),String(m.label));
@@ -695,11 +759,12 @@ function impPreview(){
   showPreview(build(IMP.rows,m,acc),acc);
 }
 function showPreview(tx,acc){
-  const ids=new Set(S.tx.map(t=>t.id));
-  const fresh=tx.filter(t=>!ids.has(t.id));
+  const sp=splitNew(tx,S.tx),dn=sp.dups.length;
+  const fresh=$('#idup').checked?[...sp.fresh,...sp.dups.map(x=>x.t)]:sp.fresh;
   IMP.fresh=fresh;
+  $('#idupbox').classList.toggle('hide',!dn);
   const ds=tx.map(t=>t.d).sort();
-  $('#isum').innerHTML=tx.length?`<b>${tx.length}</b> opérations lues${ds.length?` du ${esc(ds[0].split('-').reverse().join('/'))} au ${esc(ds.at(-1).split('-').reverse().join('/'))}`:''} : <b>${fresh.length}</b> nouvelles, ${tx.length-fresh.length} déjà présentes.`:'<span class="neg">Aucune opération reconnue. Vérifie les colonnes ci-dessus.</span>';
+  $('#isum').innerHTML=tx.length?`<b>${tx.length}</b> opérations lues${ds.length?` du ${esc(ds[0].split('-').reverse().join('/'))} au ${esc(ds.at(-1).split('-').reverse().join('/'))}`:''} : <b>${sp.fresh.length}</b> nouvelles, ${tx.length-sp.fresh.length-dn} déjà présentes${dn?`, <b>${dn}</b> doublon${dn>1?'s':''} probable${dn>1?'s':''} (déjà importé${dn>1?'s':''} depuis un autre format)`:''}.${dn?dupHtml(sp.dups):''}`:'<span class="neg">Aucune opération reconnue. Vérifie les colonnes ci-dessus.</span>';
   $('#iprev').innerHTML='<tr><th>Date</th><th>Libellé</th><th>Montant</th></tr>'+tx.slice(0,8).map(t=>`<tr><td>${esc(t.d.split('-').reverse().join('/'))}</td><td>${esc(t.l.slice(0,40))}</td><td class="${t.a>0?'pos':''}">${E(t.a)}</td></tr>`).join('');
   const P=IMP.pdf,sb=$('#isoldebox');
   sb.classList.toggle('hide',!(P&&P.solde.end!=null&&P.endD));
@@ -736,21 +801,24 @@ async function loadBatch(files){
   renderBatch();
 }
 function renderBatch(){
-  const ids=new Set(S.tx.map(t=>t.id));let fresh=[],nread=0,bad=0;
+  const pool=[...S.tx],claimed=new Set(),known=new Set();let fresh=[],nread=0,bad=0,ndup=0;const alld=[];
+  const take=$('#bdup').checked;
   const opts=S.cfg.accounts.map(a=>[a.id,a.name]);
   $('#blist').innerHTML=BATCH.map((it,i)=>{
     if(it.err){bad++;return`<div class="card"><b>${esc(it.name)}</b><br><span class="neg sm">Illisible : un PDF doit être un relevé téléchargé (pas un scan) ; un CSV peut s'importer seul pour régler les colonnes.</span></div>`}
-    const tx=it.pdf?finalize(it.pdf.ops,it.acc):build(it.rows,it.m,it.acc);
-    const nw=tx.filter(t=>!ids.has(t.id));nw.forEach(t=>ids.add(t.id));fresh.push(...nw);nread+=tx.length;
+    const tx=it.pdf?finalize(it.pdf.ops,it.acc,'pdf'):build(it.rows,it.m,it.acc);
+    const sp=splitNew(tx,pool,claimed,known);pool.push(...sp.fresh);sp.dups.forEach(x=>known.add(x.t.id));alld.push(...sp.dups);
+    const nw=take?[...sp.fresh,...sp.dups.map(x=>x.t)]:sp.fresh;if(take)pool.push(...sp.dups.map(x=>x.t));ndup+=sp.dups.length;fresh.push(...nw);nread+=tx.length;
     const ds=tx.map(t=>t.d).sort(),fd=d=>d.split('-').reverse().join('/');
     let ctl='';
     if(it.pdf&&it.pdf.solde.start!=null&&it.pdf.solde.end!=null){const sum=tx.reduce((s,t)=>s+t.a,0);ctl=Math.abs(it.pdf.solde.start+sum-it.pdf.solde.end)<0.005?' · <span class="pos">contrôle OK</span>':' · <span class="neg">total ≠ solde du relevé</span>'}
     return`<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px;overflow-wrap:anywhere">${esc(it.name)}</b>
       <select data-bi="${i}" style="flex:0 1 11em" aria-label="Compte pour ${esc(it.name)}">${opts.map(([v,l])=>`<option value="${esc(v)}"${v===it.acc?' selected':''}>${esc(l)}</option>`).join('')}</select></div>
-      <div class="sm mut" style="margin-top:6px">${tx.length?`${fd(ds[0])} → ${fd(ds.at(-1))} · ${tx.length} lues · <b style="color:var(--ink)">${nw.length} nouvelles</b>`:'<span class="neg">aucune opération reconnue</span>'}${ctl}</div></div>`;
+      <div class="sm mut" style="margin-top:6px">${tx.length?`${fd(ds[0])} → ${fd(ds.at(-1))} · ${tx.length} lues · <b style="color:var(--ink)">${sp.fresh.length} nouvelles</b>${sp.dups.length?` · ${sp.dups.length} doublon${sp.dups.length>1?'s':''} probable${sp.dups.length>1?'s':''}`:''}`:'<span class="neg">aucune opération reconnue</span>'}${ctl}</div></div>`;
   }).join('');
   BATCH.fresh=fresh;
-  $('#bsum').innerHTML=`<b>${BATCH.length}</b> fichiers · ${nread} opérations lues · <b>${fresh.length}</b> nouvelles${bad?` · <span class="neg">${bad} illisible${bad>1?'s':''}</span>`:''}`;
+  $('#bsum').innerHTML=`<b>${BATCH.length}</b> fichiers · ${nread} opérations lues · <b>${fresh.length-(take?ndup:0)}</b> nouvelles${ndup?` · <b>${ndup}</b> doublon${ndup>1?'s':''} probable${ndup>1?'s':''} (même opération dans un PDF et un CSV)`:''}${bad?` · <span class="neg">${bad} illisible${bad>1?'s':''}</span>`:''}${ndup?dupHtml(alld):''}`;
+  $('#bdupbox').classList.toggle('hide',!ndup);
   const hasSolde=BATCH.some(it=>it.pdf?.solde?.end!=null&&it.pdf.endD);
   $('#bsoldebox').classList.toggle('hide',!hasSolde);
   const cal=hasSolde&&$('#bsolde').checked;
@@ -901,6 +969,15 @@ document.addEventListener('click',e=>{
     else{b.dataset.armed=1;b.textContent='Confirmer : tout effacer définitivement';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Effacer toutes les opérations'}},6000)}
     return;
   }
+  if(b.id==='dupscan'){DUPS=findDups();vDups();return}
+  if(b.id==='dupdel'&&DUPS){
+    const del=DUPS.filter(p=>!p.off).map(p=>p.drop);if(!del.length)return;
+    if(!b.dataset.armed){b.dataset.armed=1;b.textContent=`Confirmer : supprimer ${del.length} opération${del.length>1?'s':''}`;return}
+    const rm=new Set(del),keys=new Set(del.map(mk));S.tx=S.tx.filter(t=>!rm.has(t));
+    save(keys);DUPS=null;vSet();vDups();
+    $('#setmsg').textContent=`${del.length} doublon${del.length>1?'s':''} supprimé${del.length>1?'s':''}. Vérifie les soldes des comptes : si tu les avais calés après l'import en double, saisis de nouveau le solde réel.`;
+    $('#setmsg').scrollIntoView({block:'center'});return;
+  }
   if(b.id==='bgo'&&BATCH){importBatch();return}
   if(b.id==='igo'&&IMP&&(IMP.fresh?.length||IMP.pdf)){
     for(const t of IMP.fresh)setCat(t,autoCat(t));
@@ -945,10 +1022,12 @@ $('#v-set').addEventListener('change',e=>{
   else if(d.ab!==undefined){const v=parseFloat(e.target.value);if(!isNaN(v)){const a=S.cfg.accounts[+d.ab];a.init=Math.round((v-S.tx.filter(t=>t.acc===a.id).reduce((s,t)=>s+t.a,0))*100)/100;save(null,true);vSet()}}
   else if(d.ck!==undefined){S.cfg.cats[+d.ck].k=e.target.value.split(',').map(x=>norm(x)).filter(Boolean);const k=recat();save(k,true)}
   else if(d.sk!==undefined){const[i,j]=d.sk.split(',').map(Number);S.cfg.cats[i].subs[j].k=e.target.value.split(',').map(x=>norm(x)).filter(Boolean);const k=recat();save(k,true)}
+  else if(d.dup!==undefined){DUPS[+d.dup].off=!e.target.checked;const b=$('#dupdel');delete b.dataset.armed;b.textContent=`Supprimer ${DUPS.filter(p=>!p.off).length} doublon(s)`}
   else if(d.cx!==undefined){S.cfg.cats[+d.cx].x=e.target.checked;save(null,true);vSet()}
 });
 $('#ifile').addEventListener('change',async e=>{
   const fs=[...e.target.files];$('#imsg').classList.add('hide');if(!fs.length)return;
+  $('#idup').checked=false;$('#bdup').checked=false;
   if(fs.length>1){IMP=null;loadBatch(fs);return}
   BATCH=null;$('#ibatch').classList.add('hide');
   const f=fs[0];
@@ -969,7 +1048,9 @@ $('#ifile').addEventListener('change',async e=>{
 for(const[id,k]of[['#mdate','date'],['#mlabel','label'],['#mamt','amt'],['#mdeb','deb'],['#mcred','cred']])$(id).addEventListener('change',e=>{IMP.m[k]=+e.target.value;if(k==='amt'&&+e.target.value>=0){IMP.m.deb=IMP.m.cred=-1}if((k==='deb'||k==='cred')&&+e.target.value>=0)IMP.m.amt=-1;impPreview()});
 $('#iacc').addEventListener('change',()=>{if(IMP)impPreview()});
 $('#isolde').addEventListener('change',()=>{if(IMP)impPreview()});
+$('#idup').addEventListener('change',()=>{if(IMP)impPreview()});
 $('#bsolde').addEventListener('change',()=>{if(BATCH)renderBatch()});
+$('#bdup').addEventListener('change',()=>{if(BATCH)renderBatch()});
 $('#blist').addEventListener('change',e=>{const i=e.target.dataset.bi;if(i===undefined||!BATCH)return;BATCH[+i].acc=e.target.value;renderBatch()});
 addEventListener('claude:export',e=>e.detail.setRows('#oplist',opsFiltered().map(t=>({Date:t.d,Libellé:t.l,Montant:t.a,Catégorie:t.c,'Sous-catégorie':t.s||'',Compte:accName(t.acc),Note:t.n||''}))));
 
