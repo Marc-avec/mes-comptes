@@ -1,5 +1,5 @@
 // Garde l'appli et ses bibliothèques en cache pour qu'elle s'ouvre même sans réseau.
-const CACHE = 'mes-comptes-v1';
+const CACHE = 'mes-comptes-v2';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
