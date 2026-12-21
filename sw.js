@@ -1,5 +1,5 @@
 // Garde l'appli et ses bibliothèques en cache pour qu'elle s'ouvre même sans réseau.
-const CACHE = 'mes-comptes-v2';
+const CACHE = 'mes-comptes-v3';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -11,9 +11,10 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Page de l'appli : réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
+  // Page de l'appli : réseau d'abord (en revalidant le cache du navigateur, pour recevoir
+  // les mises à jour tout de suite), copie hors ligne si pas de réseau.
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); return r; }).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
+    e.respondWith(fetch(req, {cache: 'no-cache'}).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); return r; }).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
     return;
   }
   // Bibliothèques et polices (cdnjs, Google Fonts) : cache d'abord.
